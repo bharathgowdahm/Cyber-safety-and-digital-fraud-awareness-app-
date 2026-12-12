@@ -95,7 +95,7 @@ nav button.on{color:var(--a)}
   <div id="pm">
     <div class="card">
       <h2>Is this a scam?</h2>
-      <p class="mut">Paste any SMS, WhatsApp message, email text or link. The check runs on your phone and nothing is uploaded.</p>
+      <p class="mut">Paste any SMS, WhatsApp message, email text or link. It is analysed by our serverless API and is never stored.</p>
       <textarea id="msg" placeholder="Paste the suspicious message here"></textarea>
       <div class="row"><button class="btn" data-act="analyze">Check now</button><button class="btn ghost" data-act="sample">Try a sample scam</button></div>
     </div>
@@ -141,7 +141,7 @@ nav button.on{color:var(--a)}
     <p><span class="tag">Problem:</span> UPI, phishing, fake job and digital arrest scams are rising, and many victims do not know the warning signs or whom to call.</p>
     <p><span class="tag">Existing system:</span> Scattered posters, news and websites. Static, not interactive, no practice.</p>
     <p><span class="tag">Proposed system:</span> One interactive app that detects red flags, teaches common scams, tests awareness and guides victims to report quickly.</p>
-    <p><span class="tag">Tools:</span> HTML5, CSS3, JavaScript, a rule-based risk engine and on-device storage. Works on any phone browser.</p>
+    <p><span class="tag">Tools:</span> HTML5, CSS3 and JavaScript frontend with a Node.js serverless API on Vercel and a rule-based risk engine.</p>
     <p><span class="tag">Benefits to society:</span> Fewer victims, faster reporting, safer digital habits for students, parents and senior citizens.</p>
   </div></details>
   <div class="foot">Community Project · Dept. of CSE, Navkis College of Engineering, Hassan</div>
@@ -261,8 +261,8 @@ function go(id){
 }
 const acts={
   seg(t){$$(".seg button").forEach(b=>b.classList.toggle("on",b===t));$("#pm").hidden=t.dataset.p!=="pm";$("#pp").hidden=t.dataset.p!=="pp"},
-  analyze:showRes,
-  sample(){$("#msg").value="SBI ALERT: Your account will be blocked today! Update KYC immediately at http://sbi-kyc-update.xyz/verify and share the OTP you receive to avoid suspension.";showRes()},
+  analyze(){showResApi()},
+  sample(){$("#msg").value="SBI ALERT: Your account will be blocked today! Update KYC immediately at http://sbi-kyc-update.xyz/verify and share the OTP you receive to avoid suspension.";showResApi()},
   eye(){const i=$("#pwi");i.type=i.type==="password"?"text":"password"},
   chk(t){const i=+t.dataset.i,k=S.chk.indexOf(i);k<0?S.chk.push(i):S.chk.splice(k,1);save();paintHome()},
   ans(t){if(done)return;done=true;const ok=(+t.dataset.v===1)===!!Q[qi].s;if(ok)qs++;
@@ -279,6 +279,37 @@ $("#pwi").addEventListener("input",e=>pwCheck(e.target.value));
 $("#tip").textContent=TIPS[Math.floor(Date.now()/864e5)%TIPS.length];
 $("#lib").innerHTML=LIB.map(([i,t,how,fl,act])=>`<details><summary><span style="font-size:24px">${i}</span>${t}</summary><div class="in"><p>${how}</p><b>Red flags</b><ul class="rs">${fl.map(f=>"<li>"+f+"</li>").join("")}</ul><p><span class="tag">What to do:</span> ${act}</p></div></details>`).join("");
 paintHome();showQ();
+</script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function renderApi(d){
+  const box=$("#res"),k=d.level==="medium"?"mid":d.level,c={high:"var(--bad)",mid:"var(--warn)",low:"var(--ok)"}[k];
+  const v={high:"High risk: likely a scam",mid:"Suspicious: be careful",low:"No major red flags found"}[k];
+  box.innerHTML=`<div class="big r-${k}">${d.score}<span class="mut" style="font-size:16px"> / 100 risk</span></div><div class="meter"><i style="width:${d.score}%;background:${c}"></i></div><h2 class="r-${k}">${v}</h2>${d.reasons.length?"<ul class='rs'>"+d.reasons.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul>":""}<p class="mut">${esc(d.advice)}</p><p class="mut" style="font-size:12px">Checked by the CyberShield API</p><button class="btn ghost" data-act="expand">Reveal where the link goes</button>`;
+}
+async function showResApi(){
+  const t=$("#msg").value.trim(),box=$("#res");
+  if(!t){showRes();return}
+  box.hidden=false;box.innerHTML="<p class='mut'>Analysing on the server…</p>";
+  try{
+    const r=await fetch("/api/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:t})});
+    if(!r.ok)throw new Error("bad response");
+    renderApi(await r.json());
+  }catch(e){showRes()}
+}
+acts.expand=async()=>{
+  let u=($("#msg").value.match(URLRE)||[])[0],box=$("#res"),o=$("#xp");
+  if(!o){o=document.createElement("div");o.id="xp";box.appendChild(o)}
+  if(!u){o.innerHTML="<p class='mut'>No link found in the message.</p>";return}
+  if(!/^https?:\/\//i.test(u))u="http://"+u;
+  o.innerHTML="<p class='mut'>Following the link safely on the server…</p>";
+  try{
+    const r=await fetch("/api/expand?url="+encodeURIComponent(u)),d=await r.json();
+    if(!r.ok)throw new Error(d.error);
+    o.innerHTML="<h2>Link destination</h2><ul class='rs'>"+d.chain.map(x=>"<li>"+esc(x.url)+" <span class='mut'>("+x.status+")</span></li>").join("")+"</ul><p><b>Final:</b> "+esc(d.final)+"</p><p class='mut'>Risk of the final link: "+d.risk.score+" / 100"+(d.risk.reasons.length?" · "+d.risk.reasons.map(esc).join("; "):"")+"</p>";
+  }catch(e){o.innerHTML="<p class='r-mid'>"+esc(e.message||"Could not follow the link")+"</p>"}
+};
+fetch("/api/health").then(r=>r.json()).then(d=>{if(d.status==="ok")document.querySelector("header p").textContent="Stay alert. Stay safe online · API online"}).catch(()=>{});
 </script>
 </body>
 </html>
